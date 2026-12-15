@@ -3,8 +3,6 @@ setlocal enabledelayedexpansion
 title Advanced Cleanup and Shutdown
 color 0A
 
-:: Does NOT touch: Recycle Bin, Downloads folder, Documents, browser passwords / cookies / history
-
 set RUN_CLEANMGR=1
 set RUN_DISM=0
 set CLEAN_BROWSERS=1
@@ -12,23 +10,29 @@ set KILL_BROWSERS=0
 set FLUSH_DNS=1
 set POWER_DELAY=5
 
-:: RUN_DISM = component store cleanup, slow but frees a lot
+:: RUN_DISM = component store cleanup, slow (several minutes) but frees a lot
 :: KILL_BROWSERS = force close browsers so their cache files are not locked
-:: Auto-elevate to Administrator
+:: Auto-elevate to Administrator (fltmc works even if Server service is off)
 
-net session >nul 2>&1
-if %errorlevel% neq 0 (
-  echo Requesting Administrator rights...
-  powershell -NoProfile -Command "Start-Process '%~f0' -Verb RunAs"
-  exit /b
+fltmc >nul 2>&1
+if errorlevel 1 (
+    if /i "%~1"=="elevated" (
+        echo Could not get Administrator rights.
+        echo Right click the file and choose Run as administrator.
+        pause
+        exit /b 1
+    )
+    echo Requesting Administrator rights...
+    powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -ArgumentList 'elevated' -Verb RunAs"
+    exit /b
 )
 
 echo ============================================================
-echo  ADVANCED CLEANUP STARTED
+echo   ADVANCED CLEANUP STARTED
 echo ============================================================
 echo.
 
-:: Free space before cleanup
+:: Free space before cleanup (in MB)
 
 for /f %%a in ('powershell -NoProfile -Command "[math]::Round((Get-PSDrive C).Free/1MB)"') do set BEFORE=%%a
 
@@ -94,74 +98,73 @@ call :cleandir "%LOCALAPPDATA%\Microsoft\Windows\Temporary Internet Files"
 call :cleandir "%LOCALAPPDATA%\pip\cache"
 call :cleandir "%LOCALAPPDATA%\Package Cache"
 
-:: ---- 8) Browser caches ----
+:: ---- 8) Browser caches (cache only, no passwords or cookies) ----
 
 if "%CLEAN_BROWSERS%"=="1" (
-  echo [8] Browser caches...
-  if "%KILL_BROWSERS%"=="1" (
-    taskkill /f /im chrome.exe >nul 2>&1
-    taskkill /f /im msedge.exe >nul 2>&1
-    taskkill /f /im firefox.exe >nul 2>&1
-  )
-  for /d %%p in ("%LOCALAPPDATA%\Google\Chrome\User Data\Default" "%LOCALAPPDATA%\Google\Chrome\User Data\Profile *") do (
-    call :cleandir "%%~p\Cache"
-    call :cleandir "%%~p\Code Cache"
-    call :cleandir "%%~p\GPUCache"
-  )
-  for /d %%p in ("%LOCALAPPDATA%\Microsoft\Edge\User Data\Default" "%LOCALAPPDATA%\Microsoft\Edge\User Data\Profile *") do (
-    call :cleandir "%%~p\Cache"
-    call :cleandir "%%~p\Code Cache"
-    call :cleandir "%%~p\GPUCache"
-  )
-  for /d %%p in ("%LOCALAPPDATA%\Mozilla\Firefox\Profiles\*") do (
-    call :cleandir "%%~p\cache2"
-  )
+    echo [8] Browser caches...
+    if "%KILL_BROWSERS%"=="1" (
+        taskkill /f /im chrome.exe >nul 2>&1
+        taskkill /f /im msedge.exe >nul 2>&1
+        taskkill /f /im firefox.exe >nul 2>&1
+    )
+    for /d %%p in ("%LOCALAPPDATA%\Google\Chrome\User Data\Default" "%LOCALAPPDATA%\Google\Chrome\User Data\Profile *") do (
+        call :cleandir "%%~p\Cache"
+        call :cleandir "%%~p\Code Cache"
+        call :cleandir "%%~p\GPUCache"
+    )
+    for /d %%p in ("%LOCALAPPDATA%\Microsoft\Edge\User Data\Default" "%LOCALAPPDATA%\Microsoft\Edge\User Data\Profile *") do (
+        call :cleandir "%%~p\Cache"
+        call :cleandir "%%~p\Code Cache"
+        call :cleandir "%%~p\GPUCache"
+    )
+    for /d %%p in ("%LOCALAPPDATA%\Mozilla\Firefox\Profiles\*") do (
+        call :cleandir "%%~p\cache2"
+    )
 )
 
 :: ---- 9) DNS cache ----
 
 if "%FLUSH_DNS%"=="1" (
-  echo [9] Flushing DNS cache...
-  ipconfig /flushdns >nul 2>&1
+    echo [9] Flushing DNS cache...
+    ipconfig /flushdns >nul 2>&1
 )
 
-:: ---- 10) Windows Disk Cleanup in silent mode ----
-:: Recycle Bin and Downloads are deliberately NOT selected
+:: ---- 10) Windows Disk Cleanup (cleanmgr) in silent mode ----
 
 if "%RUN_CLEANMGR%"=="1" (
-  echo [10] Running Windows Disk Cleanup, this may take a few minutes...
-  for %%k in (
-    "Active Setup Temp Folders"
-    "BranchCache"
-    "D3D Shader Cache"
-    "Delivery Optimization Files"
-    "Device Driver Packages"
-    "Diagnostic Data Viewer database files"
-    "Downloaded Program Files"
-    "Internet Cache Files"
-    "Old ChkDsk Files"
-    "Setup Log Files"
-    "System error memory dump files"
-    "System error minidump files"
-    "Temporary Files"
-    "Temporary Setup Files"
-    "Thumbnail Cache"
-    "Update Cleanup"
-    "Windows Defender"
-    "Windows Error Reporting Files"
-    "Windows ESD installation files"
-    "Windows Upgrade Log Files"
+    echo [10] Running Windows Disk Cleanup, this may take a few minutes...
+    for %%k in (
+        "Active Setup Temp Folders"
+        "BranchCache"
+        "D3D Shader Cache"
+        "Delivery Optimization Files"
+        "Device Driver Packages"
+        "Diagnostic Data Viewer database files"
+        "Downloaded Program Files"
+        "Internet Cache Files"
+        "Old ChkDsk Files"
+        "Setup Log Files"
+        "System error memory dump files"
+        "System error minidump files"
+        "Temporary Files"
+        "Temporary Setup Files"
+        "Thumbnail Cache"
+        "Update Cleanup"
+        "Windows Defender"
+        "Windows Error Reporting Files"
+        "Windows ESD installation files"
+        "Windows Upgrade Log Files"
     ) do (
-    reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\%%~k" /v StateFlags1337 /t REG_DWORD /d 2 /f >nul 2>&1
-  )
-  cleanmgr /sagerun:1337
+        reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\%%~k" /v StateFlags1337 /t REG_DWORD /d 2 /f >nul 2>&1
+    )
+    cleanmgr /sagerun:1337
 )
 
-:: ---- 11) Component store cleanup ----
+:: ---- 11) Component store cleanup (optional, slow) ----
 
 if "%RUN_DISM%"=="1" (
-  echo [11] DISM component cleanup, please wait...
-  dism /online /cleanup-image /startcomponentcleanup >nul 2>&1
+    echo [11] DISM component cleanup, please wait...
+    dism /online /cleanup-image /startcomponentcleanup >nul 2>&1
 )
 
 :: Free space after cleanup
@@ -171,35 +174,53 @@ set /a FREED=AFTER-BEFORE
 
 echo.
 echo ============================================================
-echo  CLEANUP COMPLETE
-echo  Space freed on C: about !FREED! MB
-echo  Recycle Bin and Downloads were NOT touched.
+echo   CLEANUP COMPLETE
+echo   Space freed on C: about !FREED! MB
+echo   Recycle Bin and Downloads were NOT touched.
 echo ============================================================
 
 :: ---- Ask the user what to do next ----
 
 :ask_shutdown
 echo.
-choice /c YN /n /m "Do you want to SHUTDOWN the PC now? (Y/N): "
-if errorlevel 2 goto ask_restart
-echo Shutting down in %POWER_DELAY% seconds... (run "shutdown /a" to cancel)
-shutdown /s /f /t %POWER_DELAY%
-timeout /t %POWER_DELAY% >nul
-exit /b
+set "ANS="
+set /p "ANS=Do you want to SHUTDOWN the PC now? (Y/N): "
+if /i "!ANS!"=="Y" goto do_shutdown
+if /i "!ANS!"=="N" goto ask_restart
+echo Please type Y or N only.
+goto ask_shutdown
 
 :ask_restart
-choice /c YN /n /m "Do you want to RESTART the PC now? (Y/N): "
-if errorlevel 2 goto keep_using
+echo.
+set "ANS="
+set /p "ANS=Do you want to RESTART the PC now? (Y/N): "
+if /i "!ANS!"=="Y" goto do_restart
+if /i "!ANS!"=="N" goto keep_using
+echo Please type Y or N only.
+goto ask_restart
+
+:do_shutdown
+echo Shutting down in %POWER_DELAY% seconds... (run "shutdown /a" to cancel)
+shutdown /s /f /t %POWER_DELAY%
+goto finish
+
+:do_restart
 echo Restarting in %POWER_DELAY% seconds... (run "shutdown /a" to cancel)
 shutdown /r /f /t %POWER_DELAY%
-timeout /t %POWER_DELAY% >nul
-exit /b
+goto finish
 
 :keep_using
 echo.
 echo No shutdown or restart selected. You can continue using your PC.
 pause
-exit /b
+goto finish
+
+:: Single exit point, script never runs again after this
+
+:finish
+endlocal
+exit /b 0
+
 
 :: Helper: delete all files and subfolders inside a folder
 
