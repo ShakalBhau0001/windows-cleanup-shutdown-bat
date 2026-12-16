@@ -12,6 +12,7 @@ This script is built for **everyday PC cleanup**, **freeing disk space before sh
 windows-cleanup-shutdown-bat/
 │
 ├── assets/                 # Screenshots
+├── .gitattributes          # Keeps .bat files in CRLF format
 ├── shutdown_cleaner.bat    # Main cleanup + shutdown/restart script
 ├── LICENSE                 # Project license
 └── README.md               # Project documentation
@@ -51,7 +52,9 @@ windows-cleanup-shutdown-bat/
 - Asks **Y/N** to **SHUTDOWN** the PC
 - If **N** → asks **Y/N** to **RESTART** the PC
 - If **N** again → leaves the PC running so you can keep using it
+- Any other input shows **"Please type Y or N only."** and asks again
 - Shutdown / restart starts after a short delay and can be cancelled with `shutdown /a`
+- The script ends through a **single exit point**, so it never runs a second time
 
 ### ⚙️ Easy Settings
 
@@ -77,10 +80,11 @@ windows-cleanup-shutdown-bat/
 | ----------------------- | ------------------------------------------------- |
 | **Batch Script (.bat)** | Core script and cleanup logic                     |
 | **PowerShell**          | Auto Administrator elevation and free-space check |
+| **fltmc**               | Reliable Administrator rights check               |
 | **cleanmgr**            | Windows Disk Cleanup in silent mode               |
 | **DISM**                | Component store cleanup (optional)                |
 | **net / taskkill**      | Stopping and starting services, closing browsers  |
-| **choice**              | Y/N prompts                                       |
+| **set /p**              | Y/N prompts with input validation                 |
 | **shutdown**            | Shutdown and restart                              |
 
 ---
@@ -127,6 +131,10 @@ start shutdown_cleaner.bat
 ```
 
 > ℹ️ The script asks for **Administrator rights** automatically — click **Yes** on the UAC prompt.
+
+> ℹ️ If the UAC prompt does not appear or the window closes, right-click the file and choose **Run as administrator**.
+
+> ⚠️ Keep the file in **CRLF** line endings. If you edit it, save it with CRLF (VS Code: click `LF` at the bottom right → choose `CRLF`).
 
 ---
 
@@ -199,8 +207,9 @@ Press any key to continue . . .
 
 **1️⃣ Auto Elevation**
 
-- Checks for Administrator rights using `net session`
-- If not admin → relaunches itself through PowerShell with **RunAs**
+- Checks for Administrator rights using `fltmc` (works even when the Server service is off)
+- If not admin → relaunches itself once through PowerShell with **RunAs**
+- A loop guard stops the script from relaunching again and again if Administrator rights are denied
 
 **2️⃣ Free Space Before**
 
@@ -224,14 +233,18 @@ Press any key to continue . . .
 
 **6️⃣ Shutdown / Restart**
 
-- Uses `choice` for the Y/N questions
+- Uses `set /p` for the Y/N questions
+- Any other input shows "Please type Y or N only." and asks again
 - Runs `shutdown /s` or `shutdown /r` after `POWER_DELAY` seconds
+- Ends through a single exit point, so the script never runs a second time
 
 ---
 
 ## ⚠️ Common Errors
 
 - **UAC prompt declined** → The script cannot clean system folders without Administrator rights
+- **"Could not get Administrator rights"** → Right-click `shutdown_cleaner.bat` and choose **Run as administrator**
+- **Script runs again or jumps to the wrong step** → The file was saved with LF line endings. Save it with **CRLF** (VS Code: click `LF` at the bottom right → choose `CRLF`)
 - **Some files are not deleted** → Files in use are locked by Windows or apps — close them, or set `KILL_BROWSERS=1` for browser caches
 - **Space freed shows `0` or a small number** → The PC was already clean, or other programs used disk space while the script ran
 - **Disk Cleanup takes long** → Step 10 can take a few minutes — wait for it to finish
@@ -259,7 +272,7 @@ implemented as a **batch scripting learning project**.
 The goal of this project is to:
 
 - Understand which Windows folders hold **temporary and cache files**
-- Practice **batch scripting** (labels, loops, `choice`, helper functions)
+- Practice **batch scripting** (labels, loops, `set /p`, helper functions)
 - Learn how to **elevate privileges** and use built-in Windows tools safely
 
 For more advanced, security-focused CLI tools, check out:
